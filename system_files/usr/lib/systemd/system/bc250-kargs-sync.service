@@ -1,0 +1,14 @@
+[Unit]
+Description=BC-250 apply the image's kargs.d on rpm-ostree-managed systems
+Documentation=https://github.com/Thunkar/bc250-bazzite-toolkit
+# bootc-managed systems already apply kargs.d; there this is a no-op.
+After=multi-user.target rpm-ostreed.service
+ConditionPathExists=/usr/lib/bootc/kargs.d
+ConditionKernelCommandLine=!bc250.nokargsync
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bc250-kargs-sync
+
+[Install]
+WantedBy=multi-user.target

@@ -18,6 +18,7 @@ Both tags come out of the same build; the second only adds one kernel-argument l
 | CPU overclock/undervolt (`bc250-detect` / `bc250-apply` + `stress`) | profile applied at boot once you install one |
 | zswap (lz4, 25 %) + 32 GB swapfile, zram off, swappiness 120 | swapfile created on first boot |
 | CPU mitigations toggle | on in `:stable`, off in `:stable-nomitigations`; `ujust bc250-mitigations` flips it locally |
+| Kernel args from the image (`kargs.d`) | bootc applies them itself; on rpm-ostree-managed installs `bc250-kargs-sync.service` applies them on first boot (one extra reboot) |
 | Suspend/hibernate disabled | broken on this board |
 | `sshd` enabled | |
 | OCCT launcher | binary downloaded on first boot (EULA forbids redistribution) |
@@ -68,7 +69,7 @@ systemctl reboot
 ```
 
 The first (unverified) rebase pulls the image's own signing policy; the second switches to signature-verified updates.
-The first boot creates the swapfile and downloads OCCT in the background. Check with `ujust bc250-status`.
+The first boot creates the swapfile, downloads OCCT in the background and, on rpm-ostree-managed systems (every Bazzite install so far; rpm-ostree ignores `/usr/lib/bootc/kargs.d`), stages the image's kernel arguments (zswap, `amdgpu.sched_policy=2`, `mitigations=off` on the nomitigations tag). `ujust bc250-status` then says a deployment is staged: reboot once more. Later local changes to those kargs are respected; `bc250.nokargsync` on the command line disables the sync.
 Coming from a hand-tuned Bazzite with layered packages: see [Migrating a hand-tuned Bazzite install](#migrating-a-hand-tuned-bazzite-install) first.
 
 ## 4. Per-board unlocks (one time)
@@ -177,8 +178,7 @@ systemctl reboot
 then, once booted into the image:
 
 ```bash
-rpm-ostree kargs --delete-if-present=zswap.enabled=1 --delete-if-present=zswap.max_pool_percent=25 \
-    --delete-if-present=zswap.compressor=lz4 --delete-if-present=systemd.zram=0   # the image provides them
+# keep your zswap kargs: rpm-ostree does not read the image's kargs.d, the sync service only adds what is missing
 rpm-ostree initramfs --disable                                                     # lz4 is built in
 sudo rm -f /etc/systemd/system/bc250-cu-live-manager.service /etc/systemd/system/bc250-smu-oc.service   # image units take over
 sudo sed -i '\|/var/swap/swapfile|d' /etc/fstab && sudo systemctl daemon-reload   # image swap unit takes over

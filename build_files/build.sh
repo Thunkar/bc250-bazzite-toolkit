@@ -58,6 +58,7 @@ systemctl enable bc250-cu-live-manager.service      # no-op until a WGP table is
 systemctl enable bc250-smu-oc.service               # no-op until an OC profile is installed
 systemctl enable bc250-swapfile.service var-swap-swapfile.swap
 systemctl enable bc250-occt-fetch.service
+systemctl enable bc250-kargs-sync.service         # rpm-ostree ignores kargs.d; this applies it (no-op under bootc)
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
 echo "::endgroup::"
 

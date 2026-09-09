@@ -38,6 +38,8 @@ if swapon --show=NAME --noheadings | grep -q zram; then bad "zram still active";
 inf "swappiness $(cat /proc/sys/vm/swappiness)"
 
 echo "== system"
+pending=$(rpm-ostree status --json 2>/dev/null | jq -r '[.deployments[] | select(.booted==false and .staged==true)] | length' 2>/dev/null || echo 0)
+[[ ${pending:-0} -gt 0 ]] && inf "a new deployment is staged (kernel args or update): reboot to apply"
 if grep -qw 'mitigations=off' /proc/cmdline; then inf "CPU mitigations OFF (mitigations=off; ujust bc250-mitigations on to restore)"; else ok "CPU mitigations on (ujust bc250-mitigations off for a few % CPU)"; fi
 if [[ $(systemctl show sleep.target -p LoadState --value) == masked ]]; then ok "suspend disabled"; else bad "suspend not masked"; fi
 if systemctl is-active -q sshd; then ok "sshd running ($(hostname -I 2>/dev/null | awk '{print $1}'))"; else bad "sshd not running"; fi

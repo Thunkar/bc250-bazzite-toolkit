@@ -1,0 +1,54 @@
+#!/usr/bin/bash
+# Apply the image's /usr/lib/bootc/kargs.d to an rpm-ostree-managed system.
+#
+# bootc-managed systems apply kargs.d themselves; rpm-ostree (what Bazzite installs and `rpm-ostree rebase`
+# produce) ignores it. This runs at boot and mirrors bootc's diff semantics:
+#   - add kargs the image newly declares (not present on the command line, never synced before)
+#   - drop kargs the image stopped declaring (synced before, gone now)
+#   - never touch anything else, so local changes (ujust bc250-mitigations on|off, rpm-ostree kargs) persist
+# It never reboots; the new deployment is staged and `bc250-status` reports it as pending.
+set -euo pipefail
+
+STATE_DIR=/var/lib/bc250
+STATE=$STATE_DIR/kargs.synced
+desired=$(python3 - <<'PY'
+import glob, tomllib
+out = []
+for f in sorted(glob.glob('/usr/lib/bootc/kargs.d/*.toml')):
+    with open(f, 'rb') as fh:
+        out += tomllib.load(fh).get('kargs', [])
+print('\n'.join(dict.fromkeys(out)))
+PY
+)
+[[ -n $desired ]] || { echo "no kargs.d entries in this image"; exit 0; }
+
+previous=""
+[[ -r $STATE ]] && previous=$(grep -v '^#' "$STATE" || true)
+cmdline=$(tr ' ' '\n' < /proc/cmdline)
+
+args=()
+while IFS= read -r k; do
+    [[ -n $k ]] || continue
+    if ! grep -qxF -- "$k" <<<"$cmdline" && ! grep -qxF -- "$k" <<<"$previous"; then
+        args+=("--append-if-missing=$k")
+    fi
+done <<<"$desired"
+while IFS= read -r k; do
+    [[ -n $k ]] || continue
+    if ! grep -qxF -- "$k" <<<"$desired"; then
+        args+=("--delete-if-present=$k")
+    fi
+done <<<"$previous"
+
+if [[ ${#args[@]} -eq 0 ]]; then
+    # Record the current desired set so future removals in the image are honored
+    mkdir -p "$STATE_DIR"; { echo "# kargs applied from the image's kargs.d (bc250-kargs-sync)"; echo "$desired"; } > "$STATE"
+    echo "kernel arguments already in sync with the image"
+    exit 0
+fi
+
+if [[ ${1:-} == --dry-run ]]; then echo "would run: rpm-ostree kargs ${args[*]}"; exit 0; fi
+echo "syncing kernel arguments from the image: ${args[*]}"
+rpm-ostree kargs "${args[@]}"
+mkdir -p "$STATE_DIR"; { echo "# kargs applied from the image's kargs.d (bc250-kargs-sync)"; echo "$desired"; } > "$STATE"
+echo "kernel arguments updated in a new deployment; they take effect after the next reboot"
