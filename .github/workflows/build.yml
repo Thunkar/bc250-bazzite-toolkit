@@ -44,6 +44,10 @@ jobs:
       - name: Check Just syntax
         run: just check
 
+      - name: Install skopeo and jq
+        run: |
+          command -v skopeo >/dev/null && command -v jq >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo jq; }
+
       - name: Prepare environment
         run: |
           echo "IMAGE_NAME=$(just image_name)" >> "$GITHUB_ENV"

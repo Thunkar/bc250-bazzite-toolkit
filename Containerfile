@@ -20,14 +20,12 @@ FROM ${BASE_IMAGE} AS gfx1013-kmod
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=bind,from=akmods,source=/kernel-rpms,target=/tmp/kernel-rpms \
     --mount=type=cache,dst=/var/cache \
-    --mount=type=tmpfs,dst=/tmp/build \
     /ctx/gfx1013/build-kmod.sh /out
 
 # --- gfx1013: patched RADV variants (compute x86_64+i686, mesh x86_64) -----------------------------
 FROM ${BASE_IMAGE} AS gfx1013-mesa
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache \
-    --mount=type=tmpfs,dst=/tmp/build \
     /ctx/gfx1013/build-mesa.sh /out
 
 # --- final image -----------------------------------------------------------------------------------

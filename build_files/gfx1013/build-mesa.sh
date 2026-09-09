@@ -30,8 +30,15 @@ W=/tmp/build/mesa
 mkdir -p "$W" && cd "$W" || skip_all "workdir"
 TARBALL=mesa-${MESA_VER}.tar.xz
 curl -fsSL --retry 3 -o "$TARBALL" "https://archive.mesa3d.org/${TARBALL}" || skip_all "mesa tarball ${TARBALL} not downloadable"
-curl -fsSL --retry 3 -o "$TARBALL.sha256sum" "https://archive.mesa3d.org/${TARBALL}.sha256sum" || skip_all "mesa checksum not downloadable"
-sha256sum --quiet -c "$TARBALL.sha256sum" || skip_all "mesa tarball checksum mismatch"
+xz -t "$TARBALL" || skip_all "mesa tarball is not a valid xz archive"
+# Mesa publishes the release checksum in the release notes, not next to the tarball.
+EXPECTED=$(curl -fsSL --retry 3 "https://docs.mesa3d.org/relnotes/${MESA_VER}.html" 2>/dev/null | grep -m1 -oE "SHA256: [0-9a-f]{64}  ${TARBALL}" | grep -oE '[0-9a-f]{64}' || true)
+if [[ -n $EXPECTED ]]; then
+    echo "$EXPECTED  $TARBALL" | sha256sum --quiet -c || skip_all "mesa tarball checksum mismatch (expected $EXPECTED)"
+    echo "mesa tarball checksum OK"
+else
+    warn "no published SHA256 for Mesa ${MESA_VER} (release notes missing); trusting the HTTPS download"
+fi
 
 TREE=$W/mesa
 mkdir -p "$TREE" && tar xf "$TARBALL" -C "$TREE" --strip-components=1 || skip_all "extract failed"

@@ -84,7 +84,6 @@ echo "::group::image info"
     echo "kernel $(rpm -q kernel-core --qf '%{version}-%{release}') mesa $(rpm -q --qf '%{version}' mesa-vulkan-drivers.x86_64) governor $(rpm -q cyan-skillfish-governor-smu --qf '%{version}')"
     cat /usr/lib/bc250-gfx1013/BUILD-INFO
 } > /usr/share/bc250/IMAGE-INFO
-sed -i "s|^VARIANT_ID=.*|VARIANT_ID=${IMAGE_NAME}|" /usr/lib/os-release
 echo "::endgroup::"
 
 if [[ $GFX1013_KMOD == 1 ]]; then
