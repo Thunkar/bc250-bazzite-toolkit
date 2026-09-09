@@ -94,5 +94,9 @@ fi
 
 echo "::group::cleanup"
 dnf5 clean all
-rm -rf /tmp/* /var/tmp/* || true
+rm -rf /tmp/* || true
+# Same as Bazzite's finalize: /var must be empty in the image (tmpfiles.d recreates it), /var/cache is a build cache mount
+find /var/* -maxdepth 0 -type d \! -name cache -exec rm -fr {} \;
+mkdir -p /var/tmp
+chmod -R 1777 /var/tmp
 echo "::endgroup::"
