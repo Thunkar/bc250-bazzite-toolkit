@@ -86,17 +86,26 @@ jobs:
         if: steps.need.outputs.build == 'true'
         run: just ostree-rechunk "${IMAGE_NAME}" "${DEFAULT_TAG}"
 
+      # :stable-nomitigations = the same image plus one layer with mitigations=off (shares every other layer)
+      - name: Build nomitigations variant
+        if: steps.need.outputs.build == 'true'
+        run: just build-variant nomitigations "${IMAGE_NAME}" "${DEFAULT_TAG}"
+
       - name: Generate build tags
         if: steps.need.outputs.build == 'true'
         id: tags
         run: |
           alias_tags="$(just generate-build-tags "${IMAGE_NAME}" "${DEFAULT_TAG}")"
-          echo "Tags: ${alias_tags}"
+          variant_tags="$(just generate-build-tags "${IMAGE_NAME}" "${DEFAULT_TAG}-nomitigations")"
+          echo "Tags: ${alias_tags} | ${variant_tags}"
           echo "alias_tags=${alias_tags}" >> "$GITHUB_OUTPUT"
+          echo "variant_tags=${variant_tags}" >> "$GITHUB_OUTPUT"
 
-      - name: Tag image
+      - name: Tag images
         if: steps.need.outputs.build == 'true'
-        run: just tag-images "${IMAGE_NAME}" "${DEFAULT_TAG}" "${{ steps.tags.outputs.alias_tags }}"
+        run: |
+          just tag-images "${IMAGE_NAME}" "${DEFAULT_TAG}" "${{ steps.tags.outputs.alias_tags }}"
+          just tag-images "${IMAGE_NAME}" "${DEFAULT_TAG}-nomitigations" "${{ steps.tags.outputs.variant_tags }}"
 
       - name: Login to GitHub Container Registry
         if: steps.need.outputs.build == 'true' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
@@ -112,9 +121,13 @@ jobs:
         run: |
           set -euo pipefail
           for tag in ${{ steps.tags.outputs.alias_tags }}; do
-            podman push --digestfile=/tmp/digestfile "${IMAGE_NAME}:${tag}" "${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}"
+            podman push --digestfile=/tmp/digest-main "${IMAGE_NAME}:${tag}" "${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}"
           done
-          echo "digest=$(< /tmp/digestfile)" >> "$GITHUB_OUTPUT"
+          for tag in ${{ steps.tags.outputs.variant_tags }}; do
+            podman push --digestfile=/tmp/digest-variant "${IMAGE_NAME}:${tag}" "${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}"
+          done
+          echo "digest=$(< /tmp/digest-main)" >> "$GITHUB_OUTPUT"
+          echo "digest_variant=$(< /tmp/digest-variant)" >> "$GITHUB_OUTPUT"
 
       - name: Install cosign
         if: steps.need.outputs.build == 'true' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
@@ -128,6 +141,9 @@ jobs:
           COSIGN_EXPERIMENTAL: false
           COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
           DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST_VARIANT: ${{ steps.push.outputs.digest_variant }}
         run: |
           # old bundle format so rpm-ostree/skopeo policy verification keeps working with cosign 3.x
-          cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY "${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}"
+          for d in "${DIGEST}" "${DIGEST_VARIANT}"; do
+            cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY "${IMAGE_REGISTRY}/${IMAGE_NAME}@${d}"
+          done

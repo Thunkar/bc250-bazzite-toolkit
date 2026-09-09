@@ -38,6 +38,7 @@ if swapon --show=NAME --noheadings | grep -q zram; then bad "zram still active";
 inf "swappiness $(cat /proc/sys/vm/swappiness)"
 
 echo "== system"
+if grep -qw 'mitigations=off' /proc/cmdline; then inf "CPU mitigations OFF (mitigations=off; ujust bc250-mitigations on to restore)"; else ok "CPU mitigations on (ujust bc250-mitigations off for a few % CPU)"; fi
 if [[ $(systemctl show sleep.target -p LoadState --value) == masked ]]; then ok "suspend disabled"; else bad "suspend not masked"; fi
 if systemctl is-active -q sshd; then ok "sshd running ($(hostname -I 2>/dev/null | awk '{print $1}'))"; else bad "sshd not running"; fi
 if [[ -x /var/lib/bc250/occt/OCCT ]]; then ok "OCCT installed"; else inf "OCCT not downloaded yet (bc250-occt fetch)"; fi

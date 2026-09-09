@@ -47,6 +47,18 @@ bc250-governor ACTION="edit":
     esac
     systemctl status --no-pager -n 3 cyan-skillfish-governor-smu
 
+# Spectre/Meltdown CPU mitigations: status | off (mitigations=off karg, faster) | on. Persists across image updates; reboot to apply
+[group('BC-250')]
+bc250-mitigations ACTION="status":
+    #!/usr/bin/bash
+    set -euo pipefail
+    case "{{ ACTION }}" in
+        status) if grep -qw mitigations=off /proc/cmdline; then echo "mitigations: OFF (booted with mitigations=off)"; else echo "mitigations: on"; fi; rpm-ostree kargs | tr ' ' '\n' | grep -E '^mitigations=' || true ;;
+        off) sudo rpm-ostree kargs --append-if-missing=mitigations=off && echo "reboot to apply" ;;
+        on) sudo rpm-ostree kargs --delete-if-present=mitigations=off && echo "reboot to apply" ;;
+        *) echo "usage: ujust bc250-mitigations status|off|on" >&2; exit 64 ;;
+    esac
+
 # GFX1013 patched RADV (async compute; mesh shaders per game via bc250-mesh): status | enable | disable
 [group('BC-250')]
 bc250-gfx1013 ACTION="status":

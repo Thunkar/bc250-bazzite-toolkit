@@ -151,6 +151,16 @@ ostree-rechunk $target_image=image_name $tag=default_tag:
       --rootfs /rpm-ostree \
       --output "containers-storage:[overlay@/run/host-container-storage+/run/rpm-ostree-storage]localhost/${target_image}:${tag}"
 
+# Derive a variant tag from the (rechunked) image: just build-variant nomitigations [target_image] [tag]
+build-variant $variant $target_image=image_name $tag=default_tag:
+    #!/usr/bin/env bash
+    set -euox pipefail
+    podman build \
+      --build-arg "BASE=localhost/${target_image}:${tag}" \
+      --build-arg "VARIANT=${variant}" \
+      --label "org.bc250.variant=${variant}" \
+      --tag "${target_image}:${tag}-${variant}" --file Containerfile.variant .
+
 # Generate default tag
 [group('Utility')]
 generate-default-tag $tag=default_tag:
@@ -172,7 +182,7 @@ generate-build-tags $target_image=image_name $tag=default_tag:
     fi
     BUILD_TAGS+=("${tag}")
     BUILD_TAGS+=("${tag}-${DATE}")
-    BUILD_TAGS+=("latest")
+    [[ "${tag}" == "{{ default_tag }}" ]] && BUILD_TAGS+=("latest")
 
     echo "${BUILD_TAGS[@]}"
 

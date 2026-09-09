@@ -1,5 +1,5 @@
 # zram fights the BC-250's dynamic VRAM split; use zswap in front of a disk swapfile instead.
 # lz4 is built into the Bazzite kernel (CONFIG_CRYPTO_LZ4=y), no initramfs change needed.
-# mitigations=off: Spectre/Meltdown mitigations cost measurable CPU perf on Zen 2; this is a
-# living-room box running Steam games, not a multi-tenant host. Remove the entry if that is not you.
-kargs = ["zswap.enabled=1", "zswap.max_pool_percent=25", "zswap.compressor=lz4", "systemd.zram=0", "mitigations=off"]
+# CPU mitigations stay ON in this tag; the :stable-nomitigations tag adds mitigations=off (30-bc250-nomitigations.toml),
+# and `ujust bc250-mitigations off|on` toggles it locally on either tag.
+kargs = ["zswap.enabled=1", "zswap.max_pool_percent=25", "zswap.compressor=lz4", "systemd.zram=0"]

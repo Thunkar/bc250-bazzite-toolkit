@@ -4,8 +4,11 @@
 Rebase once; updates follow Bazzite stable automatically.
 
 ```
-ghcr.io/thunkar/bazzite-bc250:stable
+ghcr.io/thunkar/bazzite-bc250:stable                 # CPU mitigations on (default)
+ghcr.io/thunkar/bazzite-bc250:stable-nomitigations   # same image + mitigations=off (a few % more CPU; living-room box, Steam only)
 ```
+
+Both tags come out of the same build; the second only adds one kernel-argument layer. Switch any time with `ujust bc250-mitigations on|off` or by rebasing to the other tag.
 
 | In the image | Notes |
 |---|---|
@@ -14,7 +17,7 @@ ghcr.io/thunkar/bazzite-bc250:stable
 | 8-core tools: SMU trial unlock + per-core health test | permanent unlock is a BIOS toggle |
 | CPU overclock/undervolt (`bc250-detect` / `bc250-apply` + `stress`) | profile applied at boot once you install one |
 | zswap (lz4, 25 %) + 32 GB swapfile, zram off, swappiness 120 | swapfile created on first boot |
-| `mitigations=off` | Spectre/Meltdown mitigations disabled (gaming box) |
+| CPU mitigations toggle | on in `:stable`, off in `:stable-nomitigations`; `ujust bc250-mitigations` flips it locally |
 | Suspend/hibernate disabled | broken on this board |
 | `sshd` enabled | |
 | OCCT launcher | binary downloaded on first boot (EULA forbids redistribution) |
@@ -55,6 +58,8 @@ Either:
 
 ## 3. Rebase to this image
 
+No reinstall needed: rebasing swaps the OS image and keeps `/etc`, `/home` and `/var`. Pick a tag (`stable` or `stable-nomitigations`):
+
 ```bash
 rpm-ostree rebase ostree-unverified-registry:ghcr.io/thunkar/bazzite-bc250:stable
 systemctl reboot
@@ -62,7 +67,9 @@ rpm-ostree rebase ostree-image-signed:docker://ghcr.io/thunkar/bazzite-bc250:sta
 systemctl reboot
 ```
 
+The first (unverified) rebase pulls the image's own signing policy; the second switches to signature-verified updates.
 The first boot creates the swapfile and downloads OCCT in the background. Check with `ujust bc250-status`.
+Coming from a hand-tuned Bazzite with layered packages: see [Migrating a hand-tuned Bazzite install](#migrating-a-hand-tuned-bazzite-install) first.
 
 ## 4. Per-board unlocks (one time)
 
@@ -154,6 +161,7 @@ Expect: 8 cores, UMA 512 MB, governor active, CU table applied (after §4), zswa
 
 - `ujust update` (or `rpm-ostree upgrade`). The image is rebuilt when Bazzite stable changes or this repo changes (daily check).
 - Bad update: `rpm-ostree rollback && systemctl reboot`. Keep a good deployment: `sudo ostree admin pin 0`.
+- Switch tags (mitigations on/off) with `rpm-ostree rebase ostree-image-signed:docker://ghcr.io/thunkar/bazzite-bc250:<tag>`, or just `ujust bc250-mitigations on|off`.
 - Back to stock Bazzite: `rpm-ostree rebase ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-deck:stable`. Your `/etc` and `/var` (unlock tables, OC profile, swapfile) stay.
 
 ## Migrating a hand-tuned Bazzite install
@@ -180,12 +188,16 @@ systemctl reboot
 
 `/etc/cyan-skillfish-governor-smu/config.toml`, `/etc/bc250-cu-live-manager.conf`, `/etc/bc250-smu-oc.conf` and the swapfile are kept as they are.
 
-## Building your own
+## Publishing / building your own
 
-1. Fork. Edit `image.env`: `IMAGE_NAME`, `REPO_ORGANIZATION` (your GitHub user), optionally `BASE_IMAGE`.
-2. Signing key: `COSIGN_PASSWORD="" cosign generate-key-pair`, commit `cosign.pub`, `gh secret set SIGNING_SECRET < cosign.key`. Never commit `cosign.key`.
-3. Enable Actions. `Build container image` pushes `ghcr.io/<you>/<name>:stable` (plus `latest` and dated tags), signed. A full build is ~1 h (two RADV builds + the kernel module).
-4. Locally: `just build` (podman), `just build-iso`, `just lint`, `just check`.
+The GitHub Actions pipeline (`.github/workflows/build.yml`) builds, signs and pushes the image on every push to `main`, and once a day when Bazzite stable changed. To publish from a fork (or the first time):
+
+1. `image.env`: `IMAGE_NAME`, `REPO_ORGANIZATION` (your GitHub user), optionally `BASE_IMAGE`.
+2. Signing key: `COSIGN_PASSWORD="" cosign generate-key-pair`; commit `cosign.pub`; `gh secret set SIGNING_SECRET < cosign.key`. Never commit `cosign.key`.
+3. Push. The first run takes ~1 h (kernel module + two RADV builds) and publishes `ghcr.io/<you>/<name>:stable`, `:stable-nomitigations`, `:latest` and dated tags, all signed.
+4. GHCR creates the package **private**: repo → Packages → `<name>` → Package settings → *Change visibility* → Public, otherwise nobody else can pull it.
+5. Optional installer ISO: Actions → *Build installer ISO* → Run → download the artifact.
+6. Locally: `just build` (podman), `just build-variant nomitigations`, `just build-iso`, `just lint`, `just check`.
 
 How the build works: `Containerfile` has three stages on top of `ghcr.io/ublue-os/bazzite-deck:stable`. `gfx1013/build-kmod.sh` fetches the matching `kernel-devel` from the ublue akmods image (the base's `ostree.linux` label picks the tag), downloads the kernel.org tarball plus the OGC `monolithic.patch`, applies `build_files/gfx1013/patches/kernel/`, builds `amdgpu.ko`. `gfx1013/build-mesa.sh` builds RADV from the Mesa release the base ships, with Bazzite's OGC patches plus `patches/mesa/`. `build.sh` installs packages, the pinned upstream tools (`build_files/sources.env`), `system_files/`, enables units, writes the container signature policy and regenerates the initramfs. Both gfx1013 stages are non-fatal.
 

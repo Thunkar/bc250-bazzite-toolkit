@@ -1,0 +1,15 @@
+# Derive a variant tag from the built image by adding one small layer.
+# Used for :stable-nomitigations (Spectre/Meltdown mitigations off: a few % more CPU, gaming-box trade-off).
+ARG BASE="localhost/bazzite-bc250:stable"
+ARG VARIANT="nomitigations"
+FROM ${BASE}
+ARG VARIANT
+RUN set -eux; \
+    case "${VARIANT}" in \
+      nomitigations) \
+        printf '# variant tag: CPU vulnerability mitigations off. Toggle: ujust bc250-mitigations on|off\nkargs = ["mitigations=off"]\n' \
+          > /usr/lib/bootc/kargs.d/30-bc250-nomitigations.toml ;; \
+      *) echo "unknown variant ${VARIANT}" >&2; exit 1 ;; \
+    esac; \
+    echo "variant: ${VARIANT}" >> /usr/share/bc250/IMAGE-INFO
+RUN --mount=type=tmpfs,target=/run --network=none bootc container lint
