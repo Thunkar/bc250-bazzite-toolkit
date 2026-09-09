@@ -29,7 +29,8 @@ install -m 0644 "$W/core-cu-unlock/LICENSE" /usr/share/licenses/bc250/LICENSE.bc
 
 # --- CPU overclock (python package) -------------------------------------------------------
 fetch_repo smu-oc "$SMU_OC_REPO" "$SMU_OC_COMMIT"
-site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+# Fedora's default sysconfig scheme points at /usr/local (a symlink on Bazzite); install next to the distro packages.
+site=/usr/lib/python$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')/site-packages
 install -d "$site/bc250_smu"
 install -m 0644 "$W"/smu-oc/bc250_smu/*.py "$site/bc250_smu/"
 install -m 0644 "$W"/smu-oc/bc250_apply.py "$W"/smu-oc/bc250_detect.py "$W"/smu-oc/bc250_limits.py "$W"/smu-oc/stress_helper.py "$site/"

@@ -6,7 +6,8 @@ ARG FEDORA_VERSION="44"
 # Kernel of the base image (label ostree.linux), e.g. 7.2.3-ogc3.1.fc44.x86_64. Set by `just build`.
 ARG KERNEL_VERSION
 
-# Build context (never copied into the final image, only bind-mounted)
+# Build context (never copied into the final image, only bind-mounted).
+# Stages run in parallel: every cache mount gets its own id so concurrent dnf runs never share a package cache.
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
@@ -19,13 +20,13 @@ FROM ghcr.io/ublue-os/akmods:${KERNEL_FLAVOR}-${FEDORA_VERSION}-${KERNEL_VERSION
 FROM ${BASE_IMAGE} AS gfx1013-kmod
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=bind,from=akmods,source=/kernel-rpms,target=/tmp/kernel-rpms \
-    --mount=type=cache,dst=/var/cache \
+    --mount=type=cache,id=bc250-cache-kmod,dst=/var/cache \
     /ctx/gfx1013/build-kmod.sh /out
 
-# --- gfx1013: patched RADV variants (compute x86_64+i686, mesh x86_64) -----------------------------
+# --- gfx1013: patched RADV (async compute; RADV_GFX103=1 mesh path), x86_64 + i686 -------------------
 FROM ${BASE_IMAGE} AS gfx1013-mesa
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
-    --mount=type=cache,dst=/var/cache \
+    --mount=type=cache,id=bc250-cache-mesa,dst=/var/cache \
     /ctx/gfx1013/build-mesa.sh /out
 
 # --- final image -----------------------------------------------------------------------------------
@@ -35,8 +36,8 @@ ARG REPO_ORGANIZATION="thunkar"
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=bind,from=gfx1013-kmod,source=/out,target=/tmp/gfx1013-kmod \
     --mount=type=bind,from=gfx1013-mesa,source=/out,target=/tmp/gfx1013-mesa \
-    --mount=type=cache,dst=/var/cache \
-    --mount=type=cache,dst=/var/log \
+    --mount=type=cache,id=bc250-cache-final,dst=/var/cache \
+    --mount=type=cache,id=bc250-log-final,dst=/var/log \
     IMAGE_NAME="${IMAGE_NAME}" REPO_ORGANIZATION="${REPO_ORGANIZATION}" /ctx/build.sh
 
 RUN --mount=type=tmpfs,target=/run --network=none bootc container lint
