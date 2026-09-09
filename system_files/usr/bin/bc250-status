@@ -26,7 +26,11 @@ if [[ -r /etc/bc250-cu-live-manager.conf ]]; then
     if [[ $st == active ]]; then ok "40 CU table applied at boot ($m)"; else bad "CU table saved ($m) but boot service state: $st"; fi
 else inf "CU unlock: stock 24 CU (run: ujust bc250-cu-manager, press f then w)"; fi
 if command -v vulkaninfo >/dev/null; then
-    inf "$(vulkaninfo --summary 2>/dev/null | grep -m1 -E 'driverInfo' | sed 's/^ *//') | compute queue families: $(vulkaninfo 2>/dev/null | grep -c QUEUE_COMPUTE_BIT)"
+    # probe with the same driver pin a graphical session gets (the generator prints nothing when the stock driver applies)
+    gen=/usr/lib/systemd/user-environment-generators/60-bc250-gfx1013
+    pin=$([[ -x $gen ]] && "$gen" 2>/dev/null | sed 's/^/export /' || true)
+    eval "$pin"
+    inf "$(vulkaninfo --summary 2>/dev/null | grep -m1 -E 'driverInfo' | sed 's/^ *//') | compute queue families: $(vulkaninfo 2>/dev/null | grep -c QUEUE_COMPUTE_BIT) | $([[ -n $pin ]] && echo 'sessions use the patched RADV' || echo 'sessions use the stock RADV')"
 fi
 if [[ -e /sys/module/amdgpu/parameters/bc250_gfx1013_v33 ]]; then ok "gfx1013 patched amdgpu loaded"; else inf "gfx1013 patched amdgpu not loaded (stock module)"; fi
 [[ -n ${VK_DRIVER_FILES:-} ]] && inf "session RADV pin: $VK_DRIVER_FILES"
