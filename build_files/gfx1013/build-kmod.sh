@@ -60,7 +60,7 @@ if ! make -C "$KDIR" M="$SRC/drivers/gpu/drm/amd/amdgpu" modules -j"$(nproc)" > 
 fi
 KO=$SRC/drivers/gpu/drm/amd/amdgpu/amdgpu.ko
 [[ $(modinfo -F vermagic "$KO") == "$KREL "* ]] || skip "vermagic mismatch: $(modinfo -F vermagic "$KO")"
-modinfo "$KO" | grep -q 'bc250_gfx1013_v33' || skip "marker parameter missing from built module"
+[[ $(modinfo -F parm "$KO") == *bc250_gfx1013_v33* ]] || skip "marker parameter missing from built module"
 strip --strip-debug "$KO"
 
 install -D -m 0644 "$KO" "$OUT/usr/lib/modules/$KREL/updates/amdgpu.ko"

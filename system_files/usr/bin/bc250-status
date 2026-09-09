@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 # One-screen health check of the BC-250 setup shipped by this image.
-set -uo pipefail
+set -u
 ok() { printf '  \e[32m[ OK ]\e[0m %s\n' "$*"; }
 bad() { printf '  \e[31m[FAIL]\e[0m %s\n' "$*"; }
 inf() { printf '  \e[36m[ .. ]\e[0m %s\n' "$*"; }

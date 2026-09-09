@@ -10,7 +10,7 @@ OUT=${1:-/out}
 mkdir -p "$OUT"
 STATUS=$OUT/STATUS; : > "$STATUS"
 warn() { echo "::warning::gfx1013 mesa: $*"; echo "warning: $*" >> "$STATUS"; }
-skip_all() { warn "skipped: $*"; rm -rf "$OUT/usr"; exit 0; }
+skip_all() { warn "skipped: $*"; rm -rf "${OUT:?}/usr"; exit 0; }
 
 MESA_VER=${MESA_VER:-$(rpm -q --qf "%{version}" mesa-vulkan-drivers.x86_64)} || skip_all "mesa-vulkan-drivers not found"
 echo "base mesa: $MESA_VER"
@@ -20,7 +20,8 @@ dnf5 -y install --setopt=install_weak_deps=False \
     gcc gcc-c++ libatomic.x86_64 libstdc++-devel.x86_64 meson ninja-build bison flex python3-mako python3-pyyaml \
     python3-packaging glslang pkgconf patch wayland-protocols-devel \
     libdrm-devel.x86_64 libxcb-devel.x86_64 libX11-devel.x86_64 libxshmfence-devel.x86_64 libXrandr-devel.x86_64 \
-    wayland-devel.x86_64 expat-devel.x86_64 zlib-ng-compat-devel.x86_64 libzstd-devel.x86_64 \
+    wayland-devel.x86_64 expat-devel.x86_64 zlib-ng-compat-devel.x86_64 libzstd-devel.x86_64 libffi-devel.x86_64 \
+    libXau-devel.x86_64 libXext-devel.x86_64 libXrender-devel.x86_64 \
     glibc-devel.i686 libstdc++-devel.i686 libatomic.i686 libffi-devel.i686 libXau-devel.i686 libXext-devel.i686 \
     libXrender-devel.i686 libdrm-devel.i686 libxcb-devel.i686 libX11-devel.i686 libxshmfence-devel.i686 \
     libXrandr-devel.i686 wayland-devel.i686 expat-devel.i686 zlib-ng-compat-devel.i686 libzstd-devel.i686 \
@@ -58,6 +59,7 @@ done
 echo "${MESA_VER}-bc250" > "$TREE/VERSION"   # visible as driverInfo "Mesa <ver>-bc250" in vulkaninfo / MangoHud
 
 PREFIX=/usr/lib/bc250-gfx1013/radv
+# shellcheck disable=SC2054  # commas belong to the option values (x11,wayland)
 MESON_COMMON=(
     -Dvulkan-drivers=amd -Dgallium-drivers= -Dplatforms=x11,wayland -Dvideo-codecs=all
     -Dglx=disabled -Dllvm=disabled -Dvulkan-layers= -Dtools= -Dbuild-tests=false
