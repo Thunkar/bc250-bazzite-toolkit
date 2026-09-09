@@ -1,0 +1,45 @@
+#!/usr/bin/bash
+# OCCT for Linux: download on demand (EULA forbids redistribution) and launch.
+#   bc250-occt            launch (fetches first if missing)
+#   bc250-occt fetch      (re)download only
+#   bc250-occt path       print the binary path
+set -euo pipefail
+
+DIR=/var/lib/bc250/occt
+BIN=$DIR/OCCT
+URL="https://www.ocbase.com/download/edition:Personal/os:Linux"
+
+notify() {
+    [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] || return 0
+    if command -v kdialog >/dev/null; then kdialog --title OCCT --passivepopup "$1" 8 >/dev/null 2>&1 || true
+    elif command -v notify-send >/dev/null; then notify-send OCCT "$1" || true; fi
+}
+
+fetch() {
+    local tmp
+    if [[ ! -w $(dirname "$DIR") && $EUID -ne 0 ]]; then
+        exec sudo "$0" fetch
+    fi
+    mkdir -p "$DIR"
+    tmp=$(mktemp -p "$DIR" .OCCT.XXXXXX)
+    echo "downloading OCCT from $URL ..."
+    notify "Downloading OCCT (~180 MB)..."
+    curl -fL --retry 3 --progress-bar -o "$tmp" "$URL"
+    if ! head -c 4 "$tmp" | grep -q 'ELF'; then
+        rm -f "$tmp"; echo "download did not return a Linux binary" >&2; exit 1
+    fi
+    chmod 0755 "$tmp"
+    mv -f "$tmp" "$BIN"
+    echo "installed $BIN"
+    notify "OCCT ready"
+}
+
+case ${1:-run} in
+    fetch) fetch ;;
+    path) echo "$BIN" ;;
+    run)
+        [[ -x $BIN ]] || fetch
+        exec "$BIN" "${@:2}"
+        ;;
+    *) echo "usage: bc250-occt [run|fetch|path]" >&2; exit 64 ;;
+esac

@@ -1,0 +1,17 @@
+[Unit]
+Description=BC-250 40 CU unlock: re-apply the WGP table saved by bc250-cu-live-manager
+Documentation=https://github.com/WinnieLV/bc250-cu-live-manager
+# Only acts once a table has been saved (menu -> f -> w). Nothing happens on stock boards.
+ConditionPathExists=/etc/bc250-cu-live-manager.conf
+After=systemd-udev-settle.service
+Wants=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/bc250-cu-live-manager.conf
+ExecStartPre=/usr/bin/bash -c 'for _ in {1..30}; do compgen -G "/dev/dri/renderD*" >/dev/null && exit 0; sleep 1; done; exit 1'
+ExecStart=/usr/bin/bc250-cu-live-manager --yes apply-service
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

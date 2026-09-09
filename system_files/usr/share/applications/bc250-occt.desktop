@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OCCT
+Comment=CPU/GPU/RAM stress test and monitoring (downloads OCCT on first run)
+Exec=bc250-occt
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=stress;benchmark;stability;bc250;

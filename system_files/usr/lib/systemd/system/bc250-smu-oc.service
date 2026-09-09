@@ -1,0 +1,14 @@
+[Unit]
+Description=BC-250 CPU overclock/undervolt via SMU (bc250_smu_oc)
+Documentation=https://github.com/bc250-collective/bc250_smu_oc
+# Only acts once a validated profile exists (bc250-oc enable <overclock.conf>).
+ConditionPathExists=/etc/bc250-smu-oc.conf
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bc250-apply --apply /etc/bc250-smu-oc.conf
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

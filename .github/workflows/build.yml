@@ -1,0 +1,127 @@
+---
+name: Build container image
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '20 5 * * *'  # daily; skipped when neither the base image nor this repo changed
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/README.md'
+      - 'BC250 setup.md'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build even if the published image is already based on the current Bazzite stable"
+        required: false
+        default: false
+        type: boolean
+
+env:
+  IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build_push:
+    name: Build and push image
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+
+      - name: Check Just syntax
+        run: just check
+
+      - name: Prepare environment
+        run: |
+          echo "IMAGE_NAME=$(just image_name)" >> "$GITHUB_ENV"
+          echo "DEFAULT_TAG=$(just generate-default-tag)" >> "$GITHUB_ENV"
+          echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}" >> "$GITHUB_ENV"
+
+      # Scheduled runs only rebuild when Bazzite published a new stable image (or this repo changed since).
+      - name: Check whether a rebuild is needed
+        id: need
+        run: |
+          set -euo pipefail
+          BASE_DIGEST=$(just base-digest)
+          PUB=$(skopeo inspect --retry-times 3 "docker://${IMAGE_REGISTRY}/${IMAGE_NAME}:${DEFAULT_TAG}" 2>/dev/null || echo '{}')
+          PUB_BASE=$(echo "$PUB" | jq -r '.Labels["org.bc250.base-digest"] // empty')
+          PUB_REV=$(echo "$PUB" | jq -r '.Labels["org.opencontainers.image.revision"] // empty')
+          echo "base digest now: $BASE_DIGEST | published built from: ${PUB_BASE:-none} @ ${PUB_REV:-none}"
+          if [[ "${{ github.event_name }}" == "schedule" && "$PUB_BASE" == "$BASE_DIGEST" && "$PUB_REV" == "$(git rev-parse --short HEAD)" ]]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"; echo "up to date, skipping"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Maximize build space
+        if: steps.need.outputs.build == 'true'
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+        with:
+          remove-codeql: true
+
+      - name: Build image
+        if: steps.need.outputs.build == 'true'
+        run: just build "${IMAGE_NAME}" "${DEFAULT_TAG}"
+
+      - name: Rechunk with rpm-ostree
+        if: steps.need.outputs.build == 'true'
+        run: just ostree-rechunk "${IMAGE_NAME}" "${DEFAULT_TAG}"
+
+      - name: Generate build tags
+        if: steps.need.outputs.build == 'true'
+        id: tags
+        run: |
+          alias_tags="$(just generate-build-tags "${IMAGE_NAME}" "${DEFAULT_TAG}")"
+          echo "Tags: ${alias_tags}"
+          echo "alias_tags=${alias_tags}" >> "$GITHUB_OUTPUT"
+
+      - name: Tag image
+        if: steps.need.outputs.build == 'true'
+        run: just tag-images "${IMAGE_NAME}" "${DEFAULT_TAG}" "${{ steps.tags.outputs.alias_tags }}"
+
+      - name: Login to GitHub Container Registry
+        if: steps.need.outputs.build == 'true' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push to GHCR
+        if: steps.need.outputs.build == 'true' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        id: push
+        run: |
+          set -euo pipefail
+          for tag in ${{ steps.tags.outputs.alias_tags }}; do
+            podman push --digestfile=/tmp/digestfile "${IMAGE_NAME}:${tag}" "${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}"
+          done
+          echo "digest=$(< /tmp/digestfile)" >> "$GITHUB_OUTPUT"
+
+      - name: Install cosign
+        if: steps.need.outputs.build == 'true' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+        with:
+          cosign-release: 'v3.1.2'
+
+      - name: Sign container image
+        if: steps.need.outputs.build == 'true' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          COSIGN_EXPERIMENTAL: false
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          # old bundle format so rpm-ostree/skopeo policy verification keeps working with cosign 3.x
+          cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY "${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}"

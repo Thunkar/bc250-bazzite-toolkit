@@ -1,0 +1,40 @@
+#!/usr/bin/bash
+# Create the swapfile that backs zswap on the BC-250 (zram is disabled by kargs).
+# Runs once from bc250-swapfile.service; safe to re-run by hand.
+set -euo pipefail
+
+CONF=/etc/bc250/swap.conf
+SIZE=32G
+DIR=/var/swap
+FILE=$DIR/swapfile
+# shellcheck disable=SC1090
+[[ -r $CONF ]] && . "$CONF"
+
+if [[ -f $FILE ]]; then
+    echo "swapfile already present: $FILE"
+    exit 0
+fi
+
+fstype=$(findmnt -no FSTYPE --target /var)
+echo "creating ${SIZE} swapfile at $FILE (/var is $fstype)"
+
+if [[ $fstype == btrfs ]]; then
+    # No-COW dedicated subvolume, as btrfs requires for swapfiles
+    [[ -d $DIR ]] || btrfs subvolume create "$DIR"
+    if command -v semanage >/dev/null; then
+        semanage fcontext -a -t var_t "${DIR}(/.*)?" 2>/dev/null || true
+        restorecon -R "$DIR" || true
+    fi
+    btrfs filesystem mkswapfile --size "$SIZE" "$FILE"
+else
+    mkdir -p "$DIR"
+    fallocate -l "$SIZE" "$FILE"
+    chmod 0600 "$FILE"
+    mkswap "$FILE" >/dev/null
+fi
+
+if command -v semanage >/dev/null; then
+    semanage fcontext -a -t swapfile_t "$FILE" 2>/dev/null || true
+fi
+restorecon "$FILE" 2>/dev/null || chcon -t swapfile_t "$FILE" || true
+echo "done: $(ls -lh "$FILE" | awk '{print $5}') swapfile ready (activated by var-swap-swapfile.swap)"

@@ -1,0 +1,4 @@
+#!/usr/bin/bash
+# Steam launch option: run a game on the stock Bazzite RADV (no async compute patch).
+#   bc250-stock %command%
+exec /usr/bin/bc250-gfx1013 run stock "$@"

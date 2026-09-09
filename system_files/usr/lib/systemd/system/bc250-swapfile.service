@@ -1,0 +1,15 @@
+[Unit]
+Description=BC-250 create the zswap-backed swapfile on first boot
+DefaultDependencies=no
+RequiresMountsFor=/var
+After=local-fs.target
+Before=var-swap-swapfile.swap swap.target
+ConditionPathExists=!/var/swap/swapfile
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/bc250-swapfile-setup
+
+[Install]
+WantedBy=swap.target

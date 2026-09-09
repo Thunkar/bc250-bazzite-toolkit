@@ -1,0 +1,27 @@
+#!/usr/bin/sh
+# systemd user-environment generator: point every Vulkan app of the session at the patched
+# GFX1013 RADV (async compute), but only when it is safe:
+#   - the patched amdgpu module is the one running (marker parameter present)
+#   - both the x86_64 and i686 patched drivers were built into this image
+#   - the admin has not opted out (ASYNC_COMPUTE=0 in /etc/bc250/gfx1013.conf)
+# The Vulkan loader does not deduplicate ICDs, so pinning VK_DRIVER_FILES is what selects the driver.
+set -eu
+
+[ -e /sys/module/amdgpu/parameters/bc250_gfx1013_v33 ] || exit 0
+
+ASYNC_COMPUTE=1
+[ -r /etc/bc250/gfx1013.conf ] && . /etc/bc250/gfx1013.conf
+[ "${ASYNC_COMPUTE}" = "1" ] || exit 0
+
+x64=/usr/lib/bc250-gfx1013/radv/share/vulkan/icd.d/radeon_icd.x86_64.json
+x86=/usr/lib/bc250-gfx1013/radv/share/vulkan/icd.d/radeon_icd.i686.json
+[ -r "$x64" ] && [ -r "$x86" ] || exit 0
+
+found=0
+for d in /sys/bus/pci/devices/*; do
+    [ -r "$d/vendor" ] && [ -r "$d/device" ] || continue
+    [ "$(cat "$d/vendor")" = 0x1002 ] && [ "$(cat "$d/device")" = 0x13fe ] && found=1 && break
+done
+[ "$found" = 1 ] || exit 0
+
+printf '%s\n' "VK_DRIVER_FILES=${x64}:${x86}" "VK_ICD_FILENAMES=${x64}:${x86}"

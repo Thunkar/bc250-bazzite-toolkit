@@ -1,0 +1,17 @@
+[Unit]
+Description=BC-250 fetch OCCT (stress test) on first boot with network
+Documentation=https://www.ocbase.com
+# OCCT's EULA forbids redistribution, so it cannot be baked into the image; it is downloaded once here.
+ConditionPathExists=!/var/lib/bc250/occt/OCCT
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=45min
+ExecStart=/usr/bin/bc250-occt fetch
+
+[Install]
+WantedBy=multi-user.target

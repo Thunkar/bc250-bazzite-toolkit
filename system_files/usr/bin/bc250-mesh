@@ -1,0 +1,4 @@
+#!/usr/bin/bash
+# Steam launch option: run a game on the patched GFX1013 RADV with mesh/task shaders enabled (RADV_GFX103=1).
+#   bc250-mesh %command%
+exec /usr/bin/bc250-gfx1013 run mesh "$@"

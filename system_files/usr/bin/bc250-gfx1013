@@ -1,0 +1,59 @@
+#!/usr/bin/bash
+# BC-250 GFX1013 patched RADV control (async compute queue fix; mesh/task shaders on demand).
+#
+#   bc250-gfx1013 status                  what is built into this image, what is active
+#   bc250-gfx1013 enable|disable          system-wide default: patched RADV for every Vulkan app
+#                                         (takes effect at next login / reboot)
+#   bc250-gfx1013 run <mode> <cmd...>     run one command with a given driver: patched | mesh | stock
+#       Steam launch options:  bc250-gfx1013 run mesh %command%      (alias: bc250-mesh %command%)
+#                              bc250-gfx1013 run stock %command%     (alias: bc250-stock %command%)
+set -euo pipefail
+
+ROOT=/usr/lib/bc250-gfx1013
+CONF=/etc/bc250/gfx1013.conf
+MARKER=/sys/module/amdgpu/parameters/bc250_gfx1013_v33
+ICD64=$ROOT/radv/share/vulkan/icd.d/radeon_icd.x86_64.json
+ICD32=$ROOT/radv/share/vulkan/icd.d/radeon_icd.i686.json
+
+kernel_patched() { [[ -e $MARKER ]]; }
+radv_built() { [[ -r $ICD64 && -r $ICD32 ]]; }
+enabled_in_conf() {
+    local ASYNC_COMPUTE=1
+    # shellcheck disable=SC1090
+    [[ -r $CONF ]] && . "$CONF"
+    [[ $ASYNC_COMPUTE == 1 ]]
+}
+
+case ${1:-status} in
+    status)
+        echo "image build:  $(cat $ROOT/BUILD-INFO 2>/dev/null | paste -sd' ' || echo 'gfx1013 components not present in this image')"
+        if kernel_patched; then echo "kernel:       patched amdgpu loaded (marker present)"; else echo "kernel:       STOCK amdgpu (patched RADV is never used)"; fi
+        if radv_built; then echo "radv:         patched driver built ($ROOT/radv, x86_64 + i686)"; else echo "radv:         not built in this image"; fi
+        if enabled_in_conf; then echo "default:      patched RADV system-wide (ASYNC_COMPUTE=1)"; else echo "default:      stock RADV (ASYNC_COMPUTE=0 in $CONF)"; fi
+        echo "this session: VK_DRIVER_FILES=${VK_DRIVER_FILES:-<unset, stock>}"
+        if command -v vulkaninfo >/dev/null; then
+            echo "vulkaninfo:   $(vulkaninfo --summary 2>/dev/null | grep -m1 driverInfo | sed 's/^ *//')  | compute queue families: $(vulkaninfo 2>/dev/null | grep -c 'QUEUE_COMPUTE_BIT' || true)"
+        fi
+        ;;
+    enable|disable)
+        v=1; [[ $1 == disable ]] && v=0
+        sudo mkdir -p /etc/bc250
+        printf '# 1 = use the patched GFX1013 RADV (async compute) for all Vulkan apps when the patched kernel module is loaded\nASYNC_COMPUTE=%s\n' "$v" | sudo tee "$CONF" >/dev/null
+        echo "ASYNC_COMPUTE=$v written to $CONF; log out and back in (or reboot) to apply"
+        ;;
+    run)
+        mode=${2:?mode required: patched|mesh|stock}; shift 2
+        case $mode in
+            stock) unset VK_DRIVER_FILES VK_ICD_FILENAMES RADV_GFX103; exec "$@" ;;
+            patched|mesh)
+                if ! kernel_patched; then echo "bc250-gfx1013: stock kernel module loaded, patched RADV unsafe; running stock" >&2; unset VK_DRIVER_FILES VK_ICD_FILENAMES RADV_GFX103; exec "$@"; fi
+                if ! radv_built; then echo "bc250-gfx1013: patched RADV not built in this image; running stock" >&2; exec "$@"; fi
+                export VK_DRIVER_FILES="$ICD64:$ICD32" VK_ICD_FILENAMES="$ICD64:$ICD32"
+                [[ $mode == mesh ]] && export RADV_GFX103=1
+                exec "$@"
+                ;;
+            *) echo "unknown mode: $mode" >&2; exit 64 ;;
+        esac
+        ;;
+    *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+esac

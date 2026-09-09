@@ -1,0 +1,47 @@
+#!/usr/bin/bash
+# CPU overclock/undervolt helper around bc250_smu_oc (bc250-detect / bc250-apply).
+#   bc250-oc detect [-f MHz] [-v mV] [-t C]   find a stable point (stress test), writes ./overclock.conf
+#   bc250-oc enable [overclock.conf]          install profile to /etc/bc250-smu-oc.conf and apply at every boot
+#   bc250-oc apply  [overclock.conf]          apply now, this boot only
+#   bc250-oc disable                          remove the boot profile (stock clocks after reboot)
+#   bc250-oc status
+set -euo pipefail
+CONF=/etc/bc250-smu-oc.conf
+UNIT=bc250-smu-oc.service
+
+case ${1:-status} in
+    detect)
+        shift
+        # Defaults from a known-good BC-250 (3850 MHz @ <=1150 mV); override with -f/-v/-t
+        args=(--keep -f 3850 -v 1150)
+        [[ $# -gt 0 ]] && args=(--keep "$@")
+        echo ">> bc250-detect ${args[*]}  (runs 'stress', takes a few minutes, needs sudo)"
+        exec bc250-detect "${args[@]}"
+        ;;
+    enable)
+        src=${2:-overclock.conf}
+        [[ -r $src ]] || { echo "profile not found: $src (run: bc250-oc detect)" >&2; exit 1; }
+        grep -q '^\[overclock\]' "$src" || { echo "not an overclock.conf: $src" >&2; exit 1; }
+        sudo install -m 0644 "$src" "$CONF"
+        sudo systemctl daemon-reload
+        sudo systemctl enable --now "$UNIT"
+        echo "installed $CONF, applied and enabled at boot:"; cat "$CONF"
+        ;;
+    apply)
+        src=${2:-overclock.conf}
+        exec bc250-apply --apply "$src"
+        ;;
+    disable)
+        sudo systemctl disable "$UNIT" 2>/dev/null || true
+        sudo rm -f "$CONF"
+        echo "boot profile removed; stock clocks return after a reboot"
+        ;;
+    status)
+        if [[ -r $CONF ]]; then echo "boot profile ($CONF):"; sed 's/^/  /' "$CONF"; else echo "no boot profile (stock clocks)"; fi
+        systemctl is-enabled "$UNIT" 2>/dev/null | sed 's/^/unit: /' || true
+        systemctl is-active "$UNIT" 2>/dev/null | sed 's/^/last apply: /' || true
+        echo "cores: $(nproc) threads / $(lscpu | awk -F: '/^Core\(s\) per socket/{gsub(/ /,"",$2);print $2}') cores"
+        grep -m1 -E "^cpu MHz" /proc/cpuinfo | sed 's/^/now: /' || true
+        ;;
+    *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+esac

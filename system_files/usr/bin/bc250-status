@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# One-screen health check of the BC-250 setup shipped by this image.
+set -uo pipefail
+ok() { printf '  \e[32m[ OK ]\e[0m %s\n' "$*"; }
+bad() { printf '  \e[31m[FAIL]\e[0m %s\n' "$*"; }
+inf() { printf '  \e[36m[ .. ]\e[0m %s\n' "$*"; }
+
+echo "== image"
+inf "$(grep -E '^PRETTY_NAME|^IMAGE_ID' /etc/os-release | cut -d= -f2 | tr -d '"' | paste -sd' ')"
+inf "$(rpm-ostree status -b --json 2>/dev/null | jq -r '.deployments[0]["container-image-reference"] // "unknown"' 2>/dev/null)"
+inf "kernel $(uname -r), mesa $(rpm -q --qf '%{version}' mesa-vulkan-drivers.x86_64 2>/dev/null)"
+[[ -r /usr/share/bc250/IMAGE-INFO ]] && sed 's/^/  [ .. ] /' /usr/share/bc250/IMAGE-INFO
+
+echo "== cpu"
+cores=$(lscpu | awk -F: '/^Core\(s\) per socket/{gsub(/ /,"",$2);print $2}')
+if [[ ${cores:-0} -ge 8 ]]; then ok "$cores cores / $(nproc) threads (8-core unlock active)"; else bad "$cores cores / $(nproc) threads (8-core unlock NOT active: enable it in the BIOS, trial: ujust bc250-8core apply)"; fi
+if [[ -r /etc/bc250-smu-oc.conf ]]; then ok "CPU OC profile: $(grep -E '^(frequency|scale)' /etc/bc250-smu-oc.conf | paste -sd' ')"; else inf "CPU OC: stock (ujust bc250-oc detect / enable)"; fi
+
+echo "== gpu"
+vram=$(cat /sys/class/drm/card*/device/mem_info_vram_total 2>/dev/null | head -1)
+[[ -n $vram ]] && { if (( vram <= 1073741824 )); then ok "UMA frame buffer $((vram/1048576)) MB (dynamic VRAM, correct BIOS setting)"; else bad "UMA frame buffer $((vram/1048576)) MB: set 512MB in BIOS"; fi; }
+if systemctl is-active -q cyan-skillfish-governor-smu; then ok "GPU governor active"; else bad "GPU governor not running"; fi
+if [[ -r /etc/bc250-cu-live-manager.conf ]]; then
+    m=$(grep -E '^BC250_WGP_MASKS=' /etc/bc250-cu-live-manager.conf | cut -d= -f2)
+    st=$(systemctl is-active bc250-cu-live-manager 2>/dev/null)
+    if [[ $st == active ]]; then ok "40 CU table applied at boot ($m)"; else bad "CU table saved ($m) but boot service state: $st"; fi
+else inf "CU unlock: stock 24 CU (run: ujust bc250-cu-manager, press f then w)"; fi
+if command -v vulkaninfo >/dev/null; then
+    inf "$(vulkaninfo --summary 2>/dev/null | grep -m1 -E 'driverInfo' | sed 's/^ *//') | compute queue families: $(vulkaninfo 2>/dev/null | grep -c QUEUE_COMPUTE_BIT)"
+fi
+if [[ -e /sys/module/amdgpu/parameters/bc250_gfx1013_v33 ]]; then ok "gfx1013 patched amdgpu loaded"; else inf "gfx1013 patched amdgpu not loaded (stock module)"; fi
+[[ -n ${VK_DRIVER_FILES:-} ]] && inf "session RADV pin: $VK_DRIVER_FILES"
+
+echo "== memory"
+if [[ $(cat /sys/module/zswap/parameters/enabled 2>/dev/null) == Y ]]; then ok "zswap on ($(cat /sys/module/zswap/parameters/compressor), pool $(cat /sys/module/zswap/parameters/max_pool_percent)%)"; else bad "zswap disabled"; fi
+if swapon --show=NAME,SIZE --noheadings | grep -q /var/swap/swapfile; then ok "swapfile: $(swapon --show=NAME,SIZE --noheadings | grep /var/swap/swapfile | awk '{print $2}')"; else bad "swapfile not active (systemctl status bc250-swapfile var-swap-swapfile.swap)"; fi
+if swapon --show=NAME --noheadings | grep -q zram; then bad "zram still active"; else ok "zram off"; fi
+inf "swappiness $(cat /proc/sys/vm/swappiness)"
+
+echo "== system"
+if [[ $(systemctl show sleep.target -p LoadState --value) == masked ]]; then ok "suspend disabled"; else bad "suspend not masked"; fi
+if systemctl is-active -q sshd; then ok "sshd running ($(hostname -I 2>/dev/null | awk '{print $1}'))"; else bad "sshd not running"; fi
+if [[ -x /var/lib/bc250/occt/OCCT ]]; then ok "OCCT installed"; else inf "OCCT not downloaded yet (bc250-occt fetch)"; fi

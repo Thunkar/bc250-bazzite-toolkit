@@ -1,0 +1,19 @@
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
+@@ -745,6 +745,16 @@
+ 	"Scheduling policy (0 = HWS (Default), 1 = HWS without over-subscription, 2 = Non-HWS (Used for debugging only)");
+ 
+ /**
++ * DOC: bc250_gfx1013_v33 (int)
++ * Read-only marker exported by builds that carry the BC-250 (GFX1013) compute-queue
++ * lifecycle patches. Userspace checks /sys/module/amdgpu/parameters/bc250_gfx1013_v33
++ * before selecting the matching patched RADV; never enable that RADV on a stock module.
++ */
++int amdgpu_bc250_gfx1013_v33 = 1;
++module_param_named(bc250_gfx1013_v33, amdgpu_bc250_gfx1013_v33, int, 0444);
++MODULE_PARM_DESC(bc250_gfx1013_v33, "BC-250 GFX1013 V33 compute-queue patches present (read-only marker)");
++
++/**
+  * DOC: hws_max_conc_proc (int)
+  * Maximum number of processes that HWS can schedule concurrently. The maximum is the
+  * number of VMIDs assigned to the HWS, which is also the default.

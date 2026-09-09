@@ -1,0 +1,11 @@
+[Unit]
+Description=BC-250 swapfile (zswap frontend, see /usr/lib/bootc/kargs.d/10-bc250.toml)
+Requires=bc250-swapfile.service
+After=bc250-swapfile.service
+
+[Swap]
+What=/var/swap/swapfile
+Options=nofail
+
+[Install]
+WantedBy=swap.target

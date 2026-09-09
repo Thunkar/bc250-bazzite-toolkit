@@ -1,0 +1,27 @@
+# meson cross file: build 32-bit RADV with the x86_64 toolchain (gcc -m32) and Fedora's i686 -devel packages.
+# @GXX_I686_INC@ is filled in by build-mesa.sh (/usr/include/c++/<gcc version>/i686-redhat-linux).
+[binaries]
+c = ['gcc', '-m32']
+cpp = ['g++', '-m32', '-I@GXX_I686_INC@']
+ar = 'ar'
+strip = 'strip'
+pkg-config = 'pkg-config'
+python3 = '/usr/bin/python3'
+python = '/usr/bin/python3'
+llvm-config = '/usr/bin/false'
+
+[built-in options]
+c_args = ['-m32']
+c_link_args = ['-m32']
+cpp_args = ['-m32']
+cpp_link_args = ['-m32']
+
+[properties]
+pkg_config_libdir = ['/usr/lib/pkgconfig', '/usr/share/pkgconfig']
+needs_exe_wrapper = false
+
+[host_machine]
+system = 'linux'
+cpu_family = 'x86'
+cpu = 'i686'
+endian = 'little'
