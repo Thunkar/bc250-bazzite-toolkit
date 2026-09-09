@@ -1,9 +1,11 @@
 [Unit]
 Description=BC-250 create the zswap-backed swapfile on first boot
 DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+# Needs /var mounted; must not order against local-fs.target/swap.target (tmp.mount is ordered after swap.target)
 RequiresMountsFor=/var
-After=local-fs.target
-Before=var-swap-swapfile.swap swap.target
+Before=var-swap-swapfile.swap
 ConditionPathExists=!/var/swap/swapfile
 
 [Service]
