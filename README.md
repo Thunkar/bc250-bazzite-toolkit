@@ -184,7 +184,7 @@ systemctl reboot
 
 1. Fork. Edit `image.env`: `IMAGE_NAME`, `REPO_ORGANIZATION` (your GitHub user), optionally `BASE_IMAGE`.
 2. Signing key: `COSIGN_PASSWORD="" cosign generate-key-pair`, commit `cosign.pub`, `gh secret set SIGNING_SECRET < cosign.key`. Never commit `cosign.key`.
-3. Enable Actions. `Build container image` pushes `ghcr.io/<you>/<name>:stable` (plus `latest` and dated tags), signed. A full build is ~1–1.5 h (three RADV/kernel compiles).
+3. Enable Actions. `Build container image` pushes `ghcr.io/<you>/<name>:stable` (plus `latest` and dated tags), signed. A full build is ~1 h (two RADV builds + the kernel module).
 4. Locally: `just build` (podman), `just build-iso`, `just lint`, `just check`.
 
 How the build works: `Containerfile` has three stages on top of `ghcr.io/ublue-os/bazzite-deck:stable`. `gfx1013/build-kmod.sh` fetches the matching `kernel-devel` from the ublue akmods image (the base's `ostree.linux` label picks the tag), downloads the kernel.org tarball plus the OGC `monolithic.patch`, applies `build_files/gfx1013/patches/kernel/`, builds `amdgpu.ko`. `gfx1013/build-mesa.sh` builds RADV from the Mesa release the base ships, with Bazzite's OGC patches plus `patches/mesa/`. `build.sh` installs packages, the pinned upstream tools (`build_files/sources.env`), `system_files/`, enables units, writes the container signature policy and regenerates the initramfs. Both gfx1013 stages are non-fatal.
