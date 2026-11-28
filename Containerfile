@@ -2,8 +2,9 @@
 # Base is tracked by tag, so every scheduled build picks up the current Bazzite stable.
 ARG BASE_IMAGE="ghcr.io/ublue-os/bazzite-deck:stable"
 ARG KERNEL_FLAVOR="ogc"
-ARG FEDORA_VERSION="44"
-# Kernel of the base image (label ostree.linux), e.g. 7.2.3-ogc3.1.fc44.x86_64. Set by `just build`.
+# Fedora release of the base image, taken from the .fcNN suffix of KERNEL_VERSION. Set by `just build`.
+ARG FEDORA_VERSION
+# Kernel of the base image (label ostree.linux), e.g. 7.3.5-ogc3.1.fc45.x86_64. Set by `just build`.
 ARG KERNEL_VERSION
 
 # Build context (never copied into the final image, only bind-mounted).

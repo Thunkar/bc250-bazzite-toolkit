@@ -6,7 +6,6 @@ export repo_organization := env_var("REPO_ORGANIZATION")
 export repo_name := env_var("REPO_NAME")
 export base_image := env_var("BASE_IMAGE")
 export kernel_flavor := env_var("KERNEL_FLAVOR")
-export fedora_version := env_var("FEDORA_VERSION")
 export image_desc := env_var("IMAGE_DESC")
 export image_keywords := env_var("IMAGE_KEYWORDS")
 export image_logo_url := env_var("IMAGE_LOGO_URL")
@@ -101,12 +100,15 @@ build $target_image=image_name $tag=default_tag:
 
     KERNEL_VERSION=$(just kernel-version)
     [[ -n "$KERNEL_VERSION" && "$KERNEL_VERSION" != null ]] || { echo "could not read ostree.linux label from ${base_image}"; exit 1; }
+    # Fedora release of the base, from the kernel release (e.g. 7.3.5-ogc3.1.fc45.x86_64 -> 45)
+    [[ "$KERNEL_VERSION" =~ \.fc([0-9]+)\. ]] || { echo "no .fcNN in kernel version ${KERNEL_VERSION}"; exit 1; }
+    FEDORA_VERSION=${BASH_REMATCH[1]}
     BASE_DIGEST=$(just base-digest 2>/dev/null || echo unknown)
 
     BUILD_ARGS=()
     BUILD_ARGS+=("--build-arg" "BASE_IMAGE=${base_image}")
     BUILD_ARGS+=("--build-arg" "KERNEL_FLAVOR=${kernel_flavor}")
-    BUILD_ARGS+=("--build-arg" "FEDORA_VERSION=${fedora_version}")
+    BUILD_ARGS+=("--build-arg" "FEDORA_VERSION=${FEDORA_VERSION}")
     BUILD_ARGS+=("--build-arg" "KERNEL_VERSION=${KERNEL_VERSION}")
     BUILD_ARGS+=("--build-arg" "IMAGE_NAME=${image_name}")
     BUILD_ARGS+=("--build-arg" "REPO_ORGANIZATION=${repo_organization}")
