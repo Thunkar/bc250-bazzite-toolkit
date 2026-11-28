@@ -1,11 +1,11 @@
 #!/usr/bin/bash
 # Build the BC-250 GFX1013 patched amdgpu module against the exact kernel of the base image.
-# Never fails the image build: on any problem it logs a ::warning:: and leaves /out/STATUS explaining why.
+# Any problem fails the image build: an image without the patched module would silently lose async compute.
 set -uo pipefail
 
 OUT=${1:-/out}
 mkdir -p "$OUT"
-skip() { echo "::warning::gfx1013 kernel module skipped: $*"; echo "skipped: $*" > "$OUT/STATUS"; exit 0; }
+skip() { echo "::error::gfx1013 kernel module: $*"; exit 1; }
 
 KREL=$(rpm -q kernel-core --qf '%{version}-%{release}.%{arch}') || skip "kernel-core not found"
 KVER=$(rpm -q kernel-core --qf '%{version}')
