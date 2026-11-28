@@ -22,7 +22,7 @@ Both tags come out of the same build; the second only adds one kernel-argument l
 | Suspend/hibernate disabled | broken on this board |
 | `sshd` enabled | |
 | OCCT launcher | binary downloaded on first boot (EULA forbids redistribution) |
-| Patched `amdgpu` + RADV (gfx1013): async compute, 8-core GPU telemetry fix, mesh shaders per game | on by default when the patched module is loaded; see §5 |
+| Patched `amdgpu` + RADV (gfx1013): async compute, 8-core GPU telemetry fix, DirectMesh mesh shaders, faster FSR4 | on by default when the patched module is loaded; see §5 |
 
 Everything is driven by `ujust bc250-*` recipes. `ujust bc250-status` is the health check.
 
@@ -119,12 +119,17 @@ ujust bc250-governor reset     # package defaults
 
 Watch `cat /sys/class/drm/card*/device/pp_dpm_sclk` or MangoHud. Artifacts/black screens = raise voltage.
 
-## 5. Async compute + mesh shaders (gfx1013 stack)
+## 5. Async compute, mesh shaders and FSR4 (gfx1013 stack)
 
 Stock Linux keeps the BC-250's compute queue disabled. The image builds, against the exact Bazzite kernel and Mesa version, the patch set from [MastaG/linux-cachyos-bc250](https://github.com/MastaG/linux-cachyos-bc250) (originally [DryhoppedIPA/bc250-gfx1013-fix](https://github.com/DryhoppedIPA/bc250-gfx1013-fix)):
 
 - `amdgpu` (as `updates/amdgpu.ko`): compute-queue lifecycle fixes, 8-core GPU telemetry fix (MangoHud/`pp_dpm_sclk` work again with 8 cores), KFD/TTM fixes, sclk range 350–2230.
-- RADV at `/usr/lib/bc250-gfx1013/radv` (64 + 32 bit): async compute on; `RADV_GFX103=1` enables mesh/task shaders. Shows up as `Mesa <ver>-bc250` in MangoHud.
+- RADV at `/usr/lib/bc250-gfx1013/radv` (64 + 32 bit). Shows up as `Mesa <ver>-bc250` in MangoHud.
+  - Async compute: always on.
+  - [DirectMesh](https://github.com/lonewolf0622/bc250meshtaskwork) by lonewolf0622: `VK_EXT_mesh_shader` (mesh and task shaders) and `VK_KHR_fragment_shader_barycentric`, so D3D12 games that need mesh shaders run through Proton. On by default on a BC-250.
+  - FSR4: a faster INT8 path on GFX1013 (the patch author measured FSR 4.1.1 in Cyberpunk 2077 at about 4 ms OptiScaler latency instead of 6 ms). The game still needs FSR4 through Proton, for example with OptiScaler. `BC250_FSR4_DISABLE=1` turns off the shader-specific rewrites.
+
+  MastaG's [docs/PATCHES.md](https://github.com/MastaG/linux-cachyos-bc250/blob/main/docs/PATCHES.md) documents every switch and the validation status of each patch.
 
 Default: every Vulkan app of the session uses the patched RADV **only if** the patched module is loaded (`/sys/module/amdgpu/parameters/bc250_gfx1013_v33`). Otherwise stock, silently.
 
@@ -136,13 +141,13 @@ ujust bc250-gfx1013 disable           # stock RADV for everything (log out / reb
 Steam launch options:
 
 ```
-bc250-mesh %command%       # mesh/task shaders (RADV_GFX103=1). Some games need it to start; task shaders are still flaky upstream
-bc250-stock %command%      # stock RADV for one game
+RADV_DIRECTMESH=0 %command%  # patched RADV without mesh shaders (try this first if a game hangs or renders wrong)
+bc250-stock %command%        # stock RADV for one game
 ```
 
 Async compute raises GPU load and voltage needs. Community reports: boards that were stable can green/black-screen; around +25 mV on the governor curve fixed it where needed. Not stable → raise voltage or `ujust bc250-gfx1013 disable`.
 
-If Bazzite ships a kernel or Mesa the patches no longer apply to, the build logs a warning and the image ships without that part; `ujust bc250-gfx1013 status` shows what was built. Nothing else in the image depends on it.
+If Bazzite ships a kernel or Mesa the patches no longer apply to, the image build fails and no new image is published until the patches are updated. `ujust bc250-gfx1013 status` shows what was built.
 
 ## 6. Stress testing and monitoring
 
@@ -199,7 +204,7 @@ The GitHub Actions pipeline (`.github/workflows/build.yml`) builds, signs and pu
 5. Optional installer ISO: Actions → *Build installer ISO* → Run → download the artifact.
 6. Locally: `just build` (podman), `just build-variant nomitigations`, `just build-iso`, `just lint`, `just check`.
 
-How the build works: `Containerfile` has three stages on top of `ghcr.io/ublue-os/bazzite-deck:stable`. `gfx1013/build-kmod.sh` fetches the matching `kernel-devel` from the ublue akmods image (the base's `ostree.linux` label picks the tag), downloads the kernel.org tarball plus the OGC `monolithic.patch`, applies `build_files/gfx1013/patches/kernel/`, builds `amdgpu.ko`. `gfx1013/build-mesa.sh` builds RADV from the Mesa release the base ships, with Bazzite's OGC patches plus `patches/mesa/`. `build.sh` installs packages, the pinned upstream tools (`build_files/sources.env`), `system_files/`, enables units, writes the container signature policy and regenerates the initramfs. Both gfx1013 stages are non-fatal.
+How the build works: `Containerfile` has three stages on top of `ghcr.io/ublue-os/bazzite-deck:stable`. `gfx1013/build-kmod.sh` fetches the matching `kernel-devel` from the ublue akmods image (the base's `ostree.linux` label picks the tag), downloads the kernel.org tarball plus the OGC `monolithic.patch`, applies `build_files/gfx1013/patches/kernel/`, builds `amdgpu.ko`. `gfx1013/build-mesa.sh` builds RADV from the Mesa release the base ships, with Bazzite's OGC patches plus `patches/mesa/`. `build.sh` installs packages, the pinned upstream tools (`build_files/sources.env`), `system_files/`, enables units, writes the container signature policy and regenerates the initramfs. A failure in either gfx1013 stage fails the build.
 
 ## Credits
 
@@ -209,5 +214,7 @@ How the build works: `Containerfile` has three stages on top of `ghcr.io/ublue-o
 - [WinnieLV/bc250-cu-live-manager](https://github.com/WinnieLV/bc250-cu-live-manager), [duggasco/bc250-40cu-unlock](https://github.com/duggasco/bc250-40cu-unlock) — 40 CU
 - [GabriWar/bc250-core-cu-unlock](https://github.com/GabriWar/bc250-core-cu-unlock) — 8-core unlock and core test
 - [bc250-collective/bc250_smu_oc](https://github.com/bc250-collective/bc250_smu_oc) — CPU OC/UV
-- [DryhoppedIPA/bc250-gfx1013-fix](https://github.com/DryhoppedIPA/bc250-gfx1013-fix), [MastaG/linux-cachyos-bc250](https://github.com/MastaG/linux-cachyos-bc250), [higorprado](https://github.com/higorprado/bc250-8core-telemetry-report) — compute queue, mesh shaders, telemetry
+- [DryhoppedIPA/bc250-gfx1013-fix](https://github.com/DryhoppedIPA/bc250-gfx1013-fix), [MastaG/linux-cachyos-bc250](https://github.com/MastaG/linux-cachyos-bc250), [higorprado](https://github.com/higorprado/bc250-8core-telemetry-report) — compute queue, telemetry, Mesa patch set
+- [lonewolf0622/bc250meshtaskwork](https://github.com/lonewolf0622/bc250meshtaskwork) — DirectMesh mesh/task shaders
+- [dmorazasanchez/bc250-fsr4](https://github.com/dmorazasanchez/bc250-fsr4), [daniel-h-0/bc250-fsr4-fork](https://github.com/daniel-h-0/bc250-fsr4-fork) — FSR4 on GFX1013
 - [Universal Blue](https://universal-blue.org) — Bazzite and the image template

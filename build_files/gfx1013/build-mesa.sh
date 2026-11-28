@@ -2,15 +2,17 @@
 # Build the BC-250 (GFX1013) patched RADV (Mesa Vulkan driver for AMD) at the Mesa version shipped by
 # the base image, x86_64 + i686, into /usr/lib/bc250-gfx1013/radv/. Compared to the stock driver:
 #   - the dedicated compute queue is exposed and async compute works (always on with this driver)
-#   - mesh/task shaders can be enabled per process with RADV_GFX103=1 (bc250-mesh %command%)
-# Never fails the image build; problems are logged as ::warning:: and recorded in /out/STATUS.
+#   - DirectMesh: mesh/task shaders, on by default on a BC-250 (RADV_DIRECTMESH=0 %command% turns them off)
+#   - FSR4 INT8 path optimized for GFX1013
+# Any problem with the build or with patches/mesa fails the image build. Warnings (OGC patch not published
+# for this Mesa release, no published tarball checksum) are logged as ::warning:: and recorded in /out/STATUS.
 set -uo pipefail
 
 OUT=${1:-/out}
 mkdir -p "$OUT"
 STATUS=$OUT/STATUS; : > "$STATUS"
 warn() { echo "::warning::gfx1013 mesa: $*"; echo "warning: $*" >> "$STATUS"; }
-skip_all() { warn "skipped: $*"; rm -rf "${OUT:?}/usr"; exit 0; }
+skip_all() { echo "::error::gfx1013 mesa: $*"; exit 1; }
 
 MESA_VER=${MESA_VER:-$(rpm -q --qf "%{version}" mesa-vulkan-drivers.x86_64)} || skip_all "mesa-vulkan-drivers not found"
 echo "base mesa: $MESA_VER"
@@ -44,10 +46,12 @@ fi
 TREE=$W/mesa
 mkdir -p "$TREE" && tar xf "$TARBALL" -C "$TREE" --strip-components=1 || skip_all "extract failed"
 
-# Bazzite ships Mesa from Terra with the OGC RADV patches; apply the same so only the BC-250 fixes differ (best effort).
+# Bazzite ships Mesa from Terra with the OGC RADV patches; apply the same so only the BC-250 fixes differ.
+# A patch OGC did not publish for this release is a warning; a published patch that does not apply is an error.
 for p in radv-defaults vram-overcommit; do
     if curl -fsSL --retry 3 -o "ogc-$p.patch" "https://raw.githubusercontent.com/OpenGamingCollective/mesa/refs/tags/${MESA_VER}/$p.patch"; then
-        (cd "$TREE" && patch -p1 -N -s < "$W/ogc-$p.patch") && echo "applied OGC $p.patch" || warn "OGC $p.patch did not apply, continuing without it"
+        (cd "$TREE" && patch -p1 -N -s < "$W/ogc-$p.patch") || skip_all "OGC $p.patch did not apply to Mesa ${MESA_VER}"
+        echo "applied OGC $p.patch"
     else
         warn "OGC $p.patch not published for Mesa ${MESA_VER}, continuing without it"
     fi

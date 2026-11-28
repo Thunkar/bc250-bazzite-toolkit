@@ -1,8 +1,8 @@
 #!/usr/bin/bash
 # Final image stage for bazzite-bc250. Runs inside the base image (bazzite-deck:stable) with:
 #   /ctx                  this repo's build_files + system_files + cosign.pub
-#   /tmp/gfx1013-kmod     output of gfx1013/build-kmod.sh   (may only contain STATUS)
-#   /tmp/gfx1013-mesa     output of gfx1013/build-mesa.sh   (may only contain STATUS)
+#   /tmp/gfx1013-kmod     output of gfx1013/build-kmod.sh
+#   /tmp/gfx1013-mesa     output of gfx1013/build-mesa.sh
 set -ouex pipefail
 
 IMAGE_NAME=${IMAGE_NAME:-bazzite-bc250}
@@ -30,24 +30,15 @@ install -d /usr/lib/bc250-gfx1013 /usr/share/bc250
     echo "kmod: $(cat /tmp/gfx1013-kmod/STATUS 2>/dev/null || echo 'stage output missing')"
     echo "mesa: $(grep -E '^ok|^warning' /tmp/gfx1013-mesa/STATUS 2>/dev/null | paste -sd';' || echo 'stage output missing')"
 } > /usr/lib/bc250-gfx1013/BUILD-INFO
-GFX1013_KMOD=0
-if [[ -f /tmp/gfx1013-kmod/KREL ]]; then
-    KREL=$(cat /tmp/gfx1013-kmod/KREL)
-    if [[ $KREL == "$(rpm -q kernel-core --qf '%{version}-%{release}.%{arch}')" ]]; then
-        install -D -m 0644 "/tmp/gfx1013-kmod/usr/lib/modules/$KREL/updates/amdgpu.ko" "/usr/lib/modules/$KREL/updates/amdgpu.ko"
-        depmod -a "$KREL"
-        [[ $(modinfo -n -k "$KREL" amdgpu) == *"/updates/amdgpu.ko" ]]
-        GFX1013_KMOD=1
-        # KFD scheduling policy used by the upstream fix on its patched boot entry (only affects KFD/ROCm queues)
-        printf 'kargs = ["amdgpu.sched_policy=2"]\n' > /usr/lib/bootc/kargs.d/20-bc250-gfx1013.toml
-    else
-        echo "::warning::gfx1013 kmod built for $KREL but image kernel differs; not installed"
-        echo "kmod: skipped: kernel mismatch ($KREL vs image)" >> /usr/lib/bc250-gfx1013/BUILD-INFO
-    fi
-fi
-if [[ -d /tmp/gfx1013-mesa/usr/lib/bc250-gfx1013 ]]; then
-    cp -a /tmp/gfx1013-mesa/usr/lib/bc250-gfx1013/. /usr/lib/bc250-gfx1013/
-fi
+KREL=$(cat /tmp/gfx1013-kmod/KREL)
+[[ $KREL == "$(rpm -q kernel-core --qf '%{version}-%{release}.%{arch}')" ]] || { echo "::error::gfx1013 kmod built for $KREL but the image kernel differs"; exit 1; }
+install -D -m 0644 "/tmp/gfx1013-kmod/usr/lib/modules/$KREL/updates/amdgpu.ko" "/usr/lib/modules/$KREL/updates/amdgpu.ko"
+depmod -a "$KREL"
+[[ $(modinfo -n -k "$KREL" amdgpu) == *"/updates/amdgpu.ko" ]]
+# KFD scheduling policy used by the upstream fix on its patched boot entry (only affects KFD/ROCm queues)
+printf 'kargs = ["amdgpu.sched_policy=2"]\n' > /usr/lib/bootc/kargs.d/20-bc250-gfx1013.toml
+[[ -r /tmp/gfx1013-mesa/usr/lib/bc250-gfx1013/radv/share/vulkan/icd.d/radeon_icd.x86_64.json ]] || { echo "::error::gfx1013 mesa stage produced no RADV"; exit 1; }
+cp -a /tmp/gfx1013-mesa/usr/lib/bc250-gfx1013/. /usr/lib/bc250-gfx1013/
 cat /usr/lib/bc250-gfx1013/BUILD-INFO
 echo "::endgroup::"
 
@@ -87,11 +78,9 @@ echo "::group::image info"
 } > /usr/share/bc250/IMAGE-INFO
 echo "::endgroup::"
 
-if [[ $GFX1013_KMOD == 1 ]]; then
-    echo "::group::initramfs (patched amdgpu must be in early boot)"
-    /ctx/build-initramfs.sh
-    echo "::endgroup::"
-fi
+echo "::group::initramfs (patched amdgpu must be in early boot)"
+/ctx/build-initramfs.sh
+echo "::endgroup::"
 
 echo "::group::cleanup"
 dnf5 clean all

@@ -3,6 +3,8 @@
 Origin: [DryhoppedIPA/bc250-gfx1013-fix](https://github.com/DryhoppedIPA/bc250-gfx1013-fix) (compute-queue research),
 maintained and extended for current kernels/Mesa in [MastaG/linux-cachyos-bc250](https://github.com/MastaG/linux-cachyos-bc250)
 (commit pinned in `build_files/sources.env`). Files are copied verbatim from MastaG unless noted.
+The kernel patches come from MastaG commit `5c20b6c`. The Mesa patches come from commit `0bf08ce` (MastaG's stable
+series for Mesa 26.3.1).
 
 ## kernel (amdgpu, built as `updates/amdgpu.ko` against the base kernel)
 
@@ -24,8 +26,14 @@ Applied on top of the OGC kernel's own amdgpu changes (`monolithic.patch` filter
 | file | what |
 |---|---|
 | `0001-gfx1013-compute-queue-fix.patch` | expose the ACE compute queue + async-compute threadgroup workaround (async compute, always on with this driver) |
-| `0002-gfx1013-mesh-task-shaders.patch` | native mesh/task shader support, only active on the GFX10.3 path |
-| `0003-gfx1013-taskmesh-queries.patch` | mesh/task pipeline statistics queries |
-| `0004-radv-gfx103.patch` | `RADV_GFX103=1` promotes the device to the GFX10.3 path (mesh shaders) per process; off by default |
+| `0002-bc250-directmesh.patch` | DirectMesh v1.4 (lonewolf0622): mesh/task shaders and fragment-shader barycentrics; on by default on a BC-250, `RADV_DIRECTMESH=0` turns it off. **Changed here:** `radv_bc250_dgc_requirements()` masks `memoryTypeBits` with `device->memory_types_allowed`, as Mesa 26.3.1 does for its own DGC requirements |
+| `0003-bc250-fsr4-v3.patch` | FSR4 INT8 path: deferred SDot lowering into 24-bit multiply-accumulate chains |
+| `0004-bc250-fsr4-combined-unroll.patch` | FSR4: shader-identity-gated rewrites of the dot/convolution loops |
+| `0005-bc250-fsr4-imageprep-texture.patch` | FSR4: image-preparation and texture shader candidates |
+| `0006-bc250-fsr4-resolution-variants.patch` | FSR4: 1080p and 4K+ shader buckets, 8K masked-store guard |
+| `0007-bc250-fsr4-production-defaults.patch` | FSR4: turns the 0005/0006 switches on by default; `BC250_FSR4_DISABLE=1` turns off the shader-specific rewrites |
 
-If a patch stops applying on a new kernel or Mesa release the build logs a `::warning::` and ships the image without that part.
+These replace this repository's earlier `0002`-`0004` (mesh/task plumbing, mesh queries and the `RADV_GFX103=1`
+override). MastaG retired them because they only worked in Final Fantasy VII Rebirth and task shaders never worked.
+
+If a patch stops applying on a new kernel or Mesa release, the image build fails.

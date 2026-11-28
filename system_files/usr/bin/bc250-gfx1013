@@ -1,11 +1,12 @@
 #!/usr/bin/bash
-# BC-250 GFX1013 patched RADV control (async compute queue fix; mesh/task shaders on demand).
+# BC-250 GFX1013 patched RADV control (async compute queue fix, DirectMesh mesh/task shaders, FSR4).
 #
 #   bc250-gfx1013 status                  what is built into this image, what is active
 #   bc250-gfx1013 enable|disable          system-wide default: patched RADV for every Vulkan app
 #                                         (takes effect at next login / reboot)
 #   bc250-gfx1013 run <mode> <cmd...>     run one command with a given driver: patched | mesh | stock
-#       Steam launch options:  bc250-gfx1013 run mesh %command%      (alias: bc250-mesh %command%)
+#       mesh = patched with DirectMesh forced on (RADV_DIRECTMESH=1; on by default on a BC-250 anyway)
+#       Steam launch options:  RADV_DIRECTMESH=0 %command%           (patched RADV without mesh shaders)
 #                              bc250-gfx1013 run stock %command%     (alias: bc250-stock %command%)
 set -euo pipefail
 
@@ -44,16 +45,16 @@ case ${1:-status} in
     run)
         mode=${2:?mode required: patched|mesh|stock}; shift 2
         case $mode in
-            stock) unset VK_DRIVER_FILES VK_ICD_FILENAMES RADV_GFX103; exec "$@" ;;
+            stock) unset VK_DRIVER_FILES VK_ICD_FILENAMES RADV_DIRECTMESH; exec "$@" ;;
             patched|mesh)
-                if ! kernel_patched; then echo "bc250-gfx1013: stock kernel module loaded, patched RADV unsafe; running stock" >&2; unset VK_DRIVER_FILES VK_ICD_FILENAMES RADV_GFX103; exec "$@"; fi
+                if ! kernel_patched; then echo "bc250-gfx1013: stock kernel module loaded, patched RADV unsafe; running stock" >&2; unset VK_DRIVER_FILES VK_ICD_FILENAMES RADV_DIRECTMESH; exec "$@"; fi
                 if ! radv_built; then echo "bc250-gfx1013: patched RADV not built in this image; running stock" >&2; exec "$@"; fi
                 export VK_DRIVER_FILES="$ICD64:$ICD32" VK_ICD_FILENAMES="$ICD64:$ICD32"
-                [[ $mode == mesh ]] && export RADV_GFX103=1
+                [[ $mode == mesh ]] && export RADV_DIRECTMESH=1
                 exec "$@"
                 ;;
             *) echo "unknown mode: $mode" >&2; exit 64 ;;
         esac
         ;;
-    *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+    *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
 esac

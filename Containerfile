@@ -24,7 +24,7 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,id=bc250-cache-kmod,dst=/var/cache \
     /ctx/gfx1013/build-kmod.sh /out
 
-# --- gfx1013: patched RADV (async compute; RADV_GFX103=1 mesh path), x86_64 + i686 -------------------
+# --- gfx1013: patched RADV (async compute, DirectMesh, FSR4), x86_64 + i686 ----------------------------
 FROM ${BASE_IMAGE} AS gfx1013-mesa
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,id=bc250-cache-mesa,dst=/var/cache \

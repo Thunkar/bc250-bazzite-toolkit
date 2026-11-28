@@ -59,7 +59,7 @@ bc250-mitigations ACTION="status":
         *) echo "usage: ujust bc250-mitigations status|off|on" >&2; exit 64 ;;
     esac
 
-# GFX1013 patched RADV (async compute; mesh shaders per game via bc250-mesh): status | enable | disable
+# GFX1013 patched RADV (async compute, DirectMesh mesh shaders, FSR4): status | enable | disable
 [group('BC-250')]
 bc250-gfx1013 ACTION="status":
     /usr/bin/bc250-gfx1013 {{ ACTION }}
