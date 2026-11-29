@@ -20,6 +20,7 @@ Both tags come out of the same build; the second only adds one kernel-argument l
 | CPU mitigations toggle | on in `:stable`, off in `:stable-nomitigations`; `ujust bc250-mitigations` flips it locally |
 | Kernel args from the image (`kargs.d`) | bootc applies them itself; on rpm-ostree-managed installs `bc250-kargs-sync.service` applies them on first boot (one extra reboot) |
 | Suspend/hibernate disabled | broken on this board |
+| `dmemcg-booster` masked | on kernel 7.3+ its VRAM protection makes gamescope abort when a game fills the 512 MiB carve-out (`Failed to pin framebuffer: -ENOMEM`) |
 | `sshd` enabled | |
 | OCCT launcher | binary downloaded on first boot (EULA forbids redistribution) |
 | Patched `amdgpu` + RADV (gfx1013): async compute, 8-core GPU telemetry fix, DirectMesh mesh shaders, faster FSR4 | on by default when the patched module is loaded; see §5 |

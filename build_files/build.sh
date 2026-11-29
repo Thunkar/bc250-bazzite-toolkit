@@ -51,6 +51,11 @@ systemctl enable bc250-swapfile.service var-swap-swapfile.swap
 systemctl enable bc250-occt-fetch.service
 systemctl enable bc250-kargs-sync.service         # rpm-ostree ignores kargs.d; this applies it (no-op under bootc)
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+# dmemcg-booster gives the foreground game dmem VRAM protection. Since kernel 7.3, gamescope then cannot evict game
+# buffers to pin its scanout buffer in the 512 MiB carve-out ("Failed to pin framebuffer: -ENOMEM"), and the session
+# aborts. VRAM and GTT are the same GDDR6 on a BC-250, so the protection gains nothing.
+systemctl mask dmemcg-booster-system.service
+systemctl --global mask dmemcg-booster-user.service
 echo "::endgroup::"
 
 echo "::group::ujust"
