@@ -141,6 +141,14 @@ ostree-rechunk $target_image=image_name $tag=default_tag:
     RPM_OSTREE_CHUNKER_IMAGE="localhost/${target_image}:${tag}"
     GRAPHROOT="$(podman info --format '{{ '{{.Store.GraphRoot}}' }}')"
 
+    # --rootfs starts from an empty image config, so pass the built image's labels on.
+    # The workflow's skip check reads org.bc250.base-digest and the revision label from the published image.
+    # The rechunker writes containers.bootc, ostree.commit and ostree.final-diffid itself.
+    mapfile -t LABELS < <(podman image inspect "${target_image}:${tag}" \
+      | jq -r '.[0].Labels | to_entries[]
+          | select(.key | IN("containers.bootc", "ostree.commit", "ostree.final-diffid") | not)
+          | "--label=\(.key)=\(.value)"')
+
     podman run --rm --pull=never --privileged \
       --mount=type=image,src="${target_image}:${tag}",target=/rpm-ostree \
       --mount=type=bind,src=${GRAPHROOT},target=/run/host-container-storage,rw \
@@ -151,6 +159,7 @@ ostree-rechunk $target_image=image_name $tag=default_tag:
       --max-layers 127 \
       --format-version=2 \
       --bootc \
+      "${LABELS[@]}" \
       --rootfs /rpm-ostree \
       --output "containers-storage:[overlay@/run/host-container-storage+/run/rpm-ostree-storage]localhost/${target_image}:${tag}"
 
